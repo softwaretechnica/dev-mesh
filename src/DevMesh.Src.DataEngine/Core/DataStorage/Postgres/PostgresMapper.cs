@@ -11,6 +11,36 @@ namespace DevMesh.Src.DataEngine.Core.DataStorage.Postgres
     internal static class PostgresMapper
     {
         // -------------------------------------------------------------------------
+        // Organization
+        // -------------------------------------------------------------------------
+
+        internal static Organization ToDomain(OrganizationEntity entity)
+        {
+            var org = new Organization(entity.Id, entity.Name, entity.Description ?? string.Empty);
+            org.SetTimestamps(entity.CreatedAt, entity.UpdatedAt);
+            return org;
+        }
+
+        internal static OrganizationEntity ToEntity(Organization domain)
+        {
+            return new OrganizationEntity
+            {
+                Id = domain.Id,
+                Name = domain.Name,
+                Description = domain.Description,
+                CreatedAt = domain.CreatedAt,
+                UpdatedAt = domain.UpdatedAt
+            };
+        }
+
+        internal static void UpdateEntity(OrganizationEntity entity, Organization domain)
+        {
+            entity.Name = domain.Name;
+            entity.Description = domain.Description;
+            entity.UpdatedAt = domain.UpdatedAt;
+        }
+
+        // -------------------------------------------------------------------------
         // Project
         // -------------------------------------------------------------------------
 

@@ -103,5 +103,11 @@ namespace DevMesh.Src.DataEngine.Core.Domain
             Description = description;
             UpdatedAt = DateTime.UtcNow;
         }
+
+        internal void SetTimestamps(DateTime createdAt, DateTime updatedAt)
+        {
+            CreatedAt = createdAt;
+            UpdatedAt = updatedAt;
+        }
     }
 }

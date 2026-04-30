@@ -27,8 +27,10 @@ public class Program
         builder.Services.AddDbContext<DevMeshDbContext>(options =>
             options.UseNpgsql(builder.Configuration.GetConnectionString("Postgres")));
 
+        builder.Services.AddScoped<IOrganizationRepository, OrganizationRepository>();
         builder.Services.AddScoped<IProjectRepository, ProjectRepository>();
         builder.Services.AddScoped<IArtifactRepository, ArtifactRepository>();
+        builder.Services.AddScoped<IOrganizationService, OrganizationService>();
         builder.Services.AddScoped<IProjectService, ProjectService>();
         builder.Services.AddScoped<IArtifactService, ArtifactService>();
 
