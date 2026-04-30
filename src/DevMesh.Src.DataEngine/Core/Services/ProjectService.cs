@@ -1,101 +1,97 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using DevMesh.Src.DataEngine.Core.DataStorage.Postgres.Repositories;
 using DevMesh.Src.DataEngine.Core.Domain;
 using Microsoft.Extensions.Logging;
 
 namespace DevMesh.Src.DataEngine.Core.Services
 {
     /// <summary>
-    /// Provides project management operations.
+    /// Provides project management operations backed by the PostgreSQL repository.
     /// </summary>
-    /// <remarks>
-    /// This implementation uses an in-memory store as a placeholder until a
-    /// persistence layer (e.g. PostgreSQL repository) is wired up.
-    /// TODO: Replace the in-memory dictionary with a proper <c>IProjectRepository</c>.
-    /// </remarks>
     public class ProjectService : IProjectService
     {
-        // TODO: Replace with IProjectRepository once persistence layer is implemented.
-        private static readonly Dictionary<Guid, Project> _store = new();
-
+        private readonly IProjectRepository _projectRepository;
         private readonly ILogger<ProjectService> _logger;
 
         /// <summary>
         /// Initializes a new instance of <see cref="ProjectService"/>.
         /// </summary>
+        /// <param name="projectRepository">The project repository.</param>
         /// <param name="logger">Logger for diagnostic output.</param>
-        public ProjectService(ILogger<ProjectService> logger)
+        public ProjectService(IProjectRepository projectRepository, ILogger<ProjectService> logger)
         {
+            _projectRepository = projectRepository;
             _logger = logger;
         }
 
         /// <inheritdoc/>
         public Task<Project> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
         {
-            _store.TryGetValue(id, out var project);
-            return Task.FromResult(project);
+            return _projectRepository.GetByIdAsync(id, cancellationToken);
         }
 
         /// <inheritdoc/>
         public Task<IReadOnlyList<Project>> GetByOrganizationAsync(Guid organizationId, CancellationToken cancellationToken = default)
         {
-            IReadOnlyList<Project> results = _store.Values
-                .Where(p => p.OrganizationId == organizationId)
-                .ToList();
-            return Task.FromResult(results);
+            return _projectRepository.GetByOrganizationAsync(organizationId, cancellationToken);
         }
 
         /// <inheritdoc/>
-        public Task<Project> CreateAsync(Guid organizationId, string name, string description, CancellationToken cancellationToken = default)
+        public async Task<Project> CreateAsync(Guid organizationId, string name, string description, CancellationToken cancellationToken = default)
         {
             var project = new Project(Guid.NewGuid(), organizationId, name, description);
-            _store[project.Id] = project;
+            await _projectRepository.AddAsync(project, cancellationToken);
             _logger.LogInformation("Created project {ProjectId} '{Name}' under organization {OrganizationId}.", project.Id, project.Name, organizationId);
-            return Task.FromResult(project);
+            return project;
         }
 
         /// <inheritdoc/>
-        public Task<Project> UpdateDetailsAsync(Guid id, string name, string description, CancellationToken cancellationToken = default)
+        public async Task<Project> UpdateDetailsAsync(Guid id, string name, string description, CancellationToken cancellationToken = default)
         {
-            if (!_store.TryGetValue(id, out var project))
-                return Task.FromResult<Project>(null);
+            var project = await _projectRepository.GetByIdAsync(id, cancellationToken);
+            if (project == null)
+                return null;
 
             project.UpdateDetails(name, description);
+            await _projectRepository.UpdateAsync(project, cancellationToken);
             _logger.LogInformation("Updated details for project {ProjectId}.", id);
-            return Task.FromResult(project);
+            return project;
         }
 
         /// <inheritdoc/>
-        public Task<Project> ActivateAsync(Guid id, CancellationToken cancellationToken = default)
+        public async Task<Project> ActivateAsync(Guid id, CancellationToken cancellationToken = default)
         {
-            if (!_store.TryGetValue(id, out var project))
-                return Task.FromResult<Project>(null);
+            var project = await _projectRepository.GetByIdAsync(id, cancellationToken);
+            if (project == null)
+                return null;
 
             project.Activate();
+            await _projectRepository.UpdateAsync(project, cancellationToken);
             _logger.LogInformation("Activated project {ProjectId}.", id);
-            return Task.FromResult(project);
+            return project;
         }
 
         /// <inheritdoc/>
-        public Task<Project> ArchiveAsync(Guid id, CancellationToken cancellationToken = default)
+        public async Task<Project> ArchiveAsync(Guid id, CancellationToken cancellationToken = default)
         {
-            if (!_store.TryGetValue(id, out var project))
-                return Task.FromResult<Project>(null);
+            var project = await _projectRepository.GetByIdAsync(id, cancellationToken);
+            if (project == null)
+                return null;
 
             project.Archive();
+            await _projectRepository.UpdateAsync(project, cancellationToken);
             _logger.LogInformation("Archived project {ProjectId}.", id);
-            return Task.FromResult(project);
+            return project;
         }
 
         /// <inheritdoc/>
-        public Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+        public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
         {
-            _store.Remove(id);
+            await _projectRepository.DeleteAsync(id, cancellationToken);
             _logger.LogInformation("Deleted project {ProjectId}.", id);
-            return Task.CompletedTask;
         }
     }
 }

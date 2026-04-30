@@ -1,103 +1,99 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using DevMesh.Src.DataEngine.Core.DataStorage.Chroma;
+using DevMesh.Src.DataEngine.Core.DataStorage.Postgres.Repositories;
 using DevMesh.Src.DataEngine.Core.Domain;
 using Microsoft.Extensions.Logging;
 
 namespace DevMesh.Src.DataEngine.Core.Services
 {
     /// <summary>
-    /// Provides artifact management operations for projects.
+    /// Provides artifact management operations backed by the PostgreSQL repository.
     /// </summary>
-    /// <remarks>
-    /// This implementation uses an in-memory store as a placeholder until a
-    /// persistence layer (e.g. PostgreSQL repository) is wired up.
-    /// TODO: Replace the in-memory dictionaries with proper repository abstractions.
-    /// </remarks>
     public class ArtifactService : IArtifactService
     {
-        // TODO: Replace with IArtifactRepository once persistence layer is implemented.
-        private static readonly Dictionary<Guid, ProjectArtifact> _artifactStore = new();
-
-        // TODO: Replace with IProjectRepository once persistence layer is implemented.
-        private static readonly Dictionary<Guid, Project> _projectStore = new();
-
-        private readonly IProjectService _projectService;
+        private readonly IArtifactRepository _artifactRepository;
+        private readonly IProjectRepository _projectRepository;
+        private readonly IVectorRepository _vectorRepository;
         private readonly ILogger<ArtifactService> _logger;
 
         /// <summary>
         /// Initializes a new instance of <see cref="ArtifactService"/>.
         /// </summary>
-        /// <param name="projectService">The project service used to resolve and update parent projects.</param>
+        /// <param name="artifactRepository">The artifact repository.</param>
+        /// <param name="projectRepository">The project repository used to validate parent projects.</param>
+        /// <param name="vectorRepository">The vector repository for semantic search indexing.</param>
         /// <param name="logger">Logger for diagnostic output.</param>
-        public ArtifactService(IProjectService projectService, ILogger<ArtifactService> logger)
+        public ArtifactService(IArtifactRepository artifactRepository, IProjectRepository projectRepository, IVectorRepository vectorRepository, ILogger<ArtifactService> logger)
         {
-            _projectService = projectService;
+            _artifactRepository = artifactRepository;
+            _projectRepository = projectRepository;
+            _vectorRepository = vectorRepository;
             _logger = logger;
         }
 
         /// <inheritdoc/>
         public Task<ProjectArtifact> GetByIdAsync(Guid artifactId, CancellationToken cancellationToken = default)
         {
-            _artifactStore.TryGetValue(artifactId, out var artifact);
-            return Task.FromResult(artifact);
+            return _artifactRepository.GetByIdAsync(artifactId, cancellationToken);
         }
 
         /// <inheritdoc/>
         public Task<IReadOnlyList<ProjectArtifact>> GetByProjectAsync(Guid projectId, CancellationToken cancellationToken = default)
         {
-            IReadOnlyList<ProjectArtifact> results = _artifactStore.Values
-                .Where(a => a.ProjectId == projectId)
-                .ToList();
-            return Task.FromResult(results);
+            return _artifactRepository.GetByProjectAsync(projectId, cancellationToken);
         }
 
         /// <inheritdoc/>
         public async Task<ProjectArtifact> CreateAsync(Guid projectId, string name, string description, ArtifactType type, string content, CancellationToken cancellationToken = default)
         {
-            var project = await _projectService.GetByIdAsync(projectId, cancellationToken);
+            var project = await _projectRepository.GetByIdAsync(projectId, cancellationToken);
             if (project == null)
                 throw new InvalidOperationException($"Project '{projectId}' does not exist.");
 
             var artifact = new ProjectArtifact(Guid.NewGuid(), projectId, name, description, type, content);
-            _artifactStore[artifact.Id] = artifact;
-
-            project.AddArtifact(artifact);
+            await _artifactRepository.AddAsync(artifact, cancellationToken);
+            await _vectorRepository.UpsertArtifactAsync(artifact.Id, content, cancellationToken);
 
             _logger.LogInformation("Created artifact {ArtifactId} '{Name}' of type {Type} in project {ProjectId}.", artifact.Id, artifact.Name, type, projectId);
             return artifact;
         }
 
         /// <inheritdoc/>
-        public Task<ProjectArtifact> UpdateDetailsAsync(Guid artifactId, string name, string description, CancellationToken cancellationToken = default)
+        public async Task<ProjectArtifact> UpdateDetailsAsync(Guid artifactId, string name, string description, CancellationToken cancellationToken = default)
         {
-            if (!_artifactStore.TryGetValue(artifactId, out var artifact))
-                return Task.FromResult<ProjectArtifact>(null);
+            var artifact = await _artifactRepository.GetByIdAsync(artifactId, cancellationToken);
+            if (artifact == null)
+                return null;
 
             artifact.UpdateDetails(name, description);
+            await _artifactRepository.UpdateAsync(artifact, cancellationToken);
             _logger.LogInformation("Updated details for artifact {ArtifactId}.", artifactId);
-            return Task.FromResult(artifact);
+            return artifact;
         }
 
         /// <inheritdoc/>
-        public Task<ProjectArtifact> UpdateContentAsync(Guid artifactId, string content, Guid updatedByMemberId, CancellationToken cancellationToken = default)
+        public async Task<ProjectArtifact> UpdateContentAsync(Guid artifactId, string content, Guid updatedByMemberId, CancellationToken cancellationToken = default)
         {
-            if (!_artifactStore.TryGetValue(artifactId, out var artifact))
-                return Task.FromResult<ProjectArtifact>(null);
+            var artifact = await _artifactRepository.GetByIdAsync(artifactId, cancellationToken);
+            if (artifact == null)
+                return null;
 
             artifact.UpdateContent(content, Guid.NewGuid(), updatedByMemberId);
+            await _artifactRepository.UpdateAsync(artifact, cancellationToken);
+            await _vectorRepository.UpsertArtifactAsync(artifactId, content, cancellationToken);
             _logger.LogInformation("Updated content for artifact {ArtifactId} by member {MemberId}.", artifactId, updatedByMemberId);
-            return Task.FromResult(artifact);
+            return artifact;
         }
 
         /// <inheritdoc/>
-        public Task DeleteAsync(Guid artifactId, CancellationToken cancellationToken = default)
+        public async Task DeleteAsync(Guid artifactId, CancellationToken cancellationToken = default)
         {
-            _artifactStore.Remove(artifactId);
+            await _artifactRepository.DeleteAsync(artifactId, cancellationToken);
+            await _vectorRepository.DeleteArtifactAsync(artifactId, cancellationToken);
             _logger.LogInformation("Deleted artifact {ArtifactId}.", artifactId);
-            return Task.CompletedTask;
         }
     }
 }

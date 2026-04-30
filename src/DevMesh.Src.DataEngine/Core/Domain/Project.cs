@@ -248,5 +248,22 @@ namespace DevMesh.Src.DataEngine.Core.Domain
             Description = description;
             UpdatedAt = DateTime.UtcNow;
         }
+
+        /// <summary>
+        /// Reconstitutes the project status when rehydrating from the database.
+        /// </summary>
+        internal void SetStatus(ProjectStatus status)
+        {
+            Status = status;
+        }
+
+        /// <summary>
+        /// Reconstitutes the audit timestamps when rehydrating from the database.
+        /// </summary>
+        internal void SetTimestamps(DateTime createdAt, DateTime updatedAt)
+        {
+            CreatedAt = createdAt;
+            UpdatedAt = updatedAt;
+        }
     }
 }

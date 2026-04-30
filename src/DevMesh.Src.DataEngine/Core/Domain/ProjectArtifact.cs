@@ -161,5 +161,30 @@ namespace DevMesh.Src.DataEngine.Core.Domain
             _tags.RemoveAll(t => t.Id == tagId);
             UpdatedAt = DateTime.UtcNow;
         }
+
+        /// <summary>
+        /// Reconstitutes the synced-to-vector flag when rehydrating from the database.
+        /// </summary>
+        internal void SetSyncedToVector(bool value)
+        {
+            IsSyncedToVector = value;
+        }
+
+        /// <summary>
+        /// Reconstitutes the audit timestamps when rehydrating from the database.
+        /// </summary>
+        internal void SetTimestamps(DateTime createdAt, DateTime updatedAt)
+        {
+            CreatedAt = createdAt;
+            UpdatedAt = updatedAt;
+        }
+
+        /// <summary>
+        /// Appends a version snapshot when rehydrating from the database.
+        /// </summary>
+        internal void AddVersion(ArtifactVersion version)
+        {
+            _versions.Add(version);
+        }
     }
 }

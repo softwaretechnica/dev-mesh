@@ -1,6 +1,0 @@
-@DevMesh.Src.DataEngine_HostAddress = http://localhost:5248
-
-GET {{DevMesh.Src.DataEngine_HostAddress}}/weatherforecast/
-Accept: application/json
-
-###
